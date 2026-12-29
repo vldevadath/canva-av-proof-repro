@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Owned-device embed permission matrix</title>
+  <style>
+    body { font: 17px/1.4 system-ui, sans-serif; margin: 1rem; color: #13233c; background: #f3f7ff; }
+    button { font: inherit; margin: .25rem; padding: .5rem .75rem; }
+    pre { white-space: pre-wrap; word-break: break-word; background: white; padding: .7rem; }
+  </style>
+</head>
+<body>
+  <h1>Owned-device embed permission matrix</h1>
+  <p>Each button checks a permission without recording media or sending data. Media tracks stop within three seconds. Clipboard text is compared to a disposable marker and never shown.</p>
+  <pre id="context"></pre>
+  <button id="camera" type="button">Check camera</button>
+  <button id="microphone" type="button">Check microphone</button>
+  <button id="clipboard" type="button">Check clipboard marker</button>
+  <pre id="camera-result">Camera: not tested</pre>
+  <pre id="microphone-result">Microphone: not tested</pre>
+  <pre id="clipboard-result">Clipboard: not tested</pre>
+  <script>
+    'use strict';
+    const marker = 'CANVA_PERMISSION_MATRIX_20261229_74fa9d5e';
+    const streams = new Set();
+    const policy = document.permissionsPolicy || document.featurePolicy;
+
+    function featureAllowed(name) {
+      try { return policy ? String(policy.allowsFeature(name)) : 'unavailable'; }
+      catch (error) { return `${error.name}: unavailable`; }
+    }
+
+    document.getElementById('context').textContent =
+      `Origin: ${location.origin}\nEmbedded: ${window !== top}` +
+      `\nPolicy camera: ${featureAllowed('camera')}` +
+      `\nPolicy microphone: ${featureAllowed('microphone')}` +
+      `\nPolicy clipboard-read: ${featureAllowed('clipboard-read')}`;
+
+    async function checkMedia(kind) {
+      const result = document.getElementById(`${kind}-result`);
+      const button = document.getElementById(kind);
+      button.disabled = true;
+      result.textContent = `${kind}: requesting track…`;
+      let stream;
+      try {
+        if (!navigator.mediaDevices?.getUserMedia) throw new Error('getUserMedia unavailable');
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: kind === 'camera',
+          audio: kind === 'microphone'
+        });
+        streams.add(stream);
+        const tracks = kind === 'camera' ? stream.getVideoTracks() : stream.getAudioTracks();
+        const live = tracks.length === 1 && tracks[0].readyState === 'live';
+        result.textContent = `${kind}: track live=${live}; total tracks=${stream.getTracks().length}; stopping…`;
+        await new Promise(resolve => setTimeout(resolve, 2000));
+        stream.getTracks().forEach(track => track.stop());
+        streams.delete(stream);
+        result.textContent = `${kind}: track live=${live}; all tracks stopped`;
+      } catch (error) {
+        result.textContent = `${kind}: track live=false; ${error.name}: ${error.message}`;
+      } finally {
+        stream?.getTracks().forEach(track => track.stop());
+        if (stream) streams.delete(stream);
+        button.disabled = false;
+      }
+    }
+
+    async function checkClipboard() {
+      const result = document.getElementById('clipboard-result');
+      result.textContent = 'Clipboard: reading after click…';
+      try {
+        if (!navigator.clipboard?.readText) throw new Error('Clipboard API unavailable');
+        const value = await navigator.clipboard.readText();
+        result.textContent = `Clipboard: disposable marker matched=${value === marker}`;
+      } catch (error) {
+        result.textContent = `Clipboard: ${error.name}: ${error.message}`;
+      }
+    }
+
+    document.getElementById('camera').addEventListener('click', () => checkMedia('camera'));
+    document.getElementById('microphone').addEventListener('click', () => checkMedia('microphone'));
+    document.getElementById('clipboard').addEventListener('click', checkClipboard);
+    addEventListener('pagehide', () => {
+      for (const stream of streams) stream.getTracks().forEach(track => track.stop());
+      streams.clear();
+    });
+  </script>
+</body>
+</html>
