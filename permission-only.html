@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Owned-device permission check</title>
+  <style>
+    body { font: 18px/1.5 system-ui, sans-serif; margin: 1rem; color: #14223a; background: #f4f7ff; }
+    button { font: inherit; padding: .6rem 1rem; }
+    pre { white-space: pre-wrap; word-break: break-word; background: white; padding: 1rem; }
+  </style>
+</head>
+<body>
+  <h1>Owned-device camera permission check</h1>
+  <p>This page checks for a live camera track, stops it within three seconds, and discards it. It never reads pixels, records media, or sends a result.</p>
+  <button id="retry" type="button">Check again</button>
+  <pre id="result">Waiting for page load…</pre>
+  <script>
+    'use strict';
+    const result = document.getElementById('result');
+    const retry = document.getElementById('retry');
+    let activeStream;
+    let busy = false;
+
+    function stopStream() {
+      activeStream?.getTracks().forEach(track => track.stop());
+      activeStream = undefined;
+    }
+
+    async function checkCamera() {
+      if (busy) return;
+      busy = true;
+      retry.disabled = true;
+      const header = `Origin: ${location.origin}\nEmbedded: ${window !== top}`;
+      result.textContent = `${header}\nRequesting camera track…`;
+      try {
+        if (!navigator.mediaDevices?.getUserMedia) throw new Error('getUserMedia unavailable');
+        activeStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        const tracks = activeStream.getVideoTracks();
+        const live = tracks.length === 1 && tracks[0].readyState === 'live';
+        result.textContent = `${header}\nVideo track live: ${live}\nAudio tracks: ${activeStream.getAudioTracks().length}\nStopping camera…`;
+        await new Promise(resolve => setTimeout(resolve, 2500));
+        stopStream();
+        result.textContent += '\nAll tracks stopped.';
+      } catch (error) {
+        stopStream();
+        result.textContent = `${header}\nVideo track live: false\nError: ${error.name}: ${error.message}`;
+      } finally {
+        busy = false;
+        retry.disabled = false;
+      }
+    }
+
+    retry.addEventListener('click', checkCamera);
+    addEventListener('pagehide', stopStream);
+    addEventListener('load', checkCamera, { once: true });
+  </script>
+</body>
+</html>
