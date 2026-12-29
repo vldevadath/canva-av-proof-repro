@@ -16,9 +16,11 @@
   <pre id="context"></pre>
   <button id="camera" type="button">Check camera</button>
   <button id="microphone" type="button">Check microphone</button>
+  <button id="combined" type="button">Check camera + microphone</button>
   <button id="clipboard" type="button">Check clipboard marker</button>
   <pre id="camera-result">Camera: not tested</pre>
   <pre id="microphone-result">Microphone: not tested</pre>
+  <pre id="combined-result">Combined: not tested</pre>
   <pre id="clipboard-result">Clipboard: not tested</pre>
   <script>
     'use strict';
@@ -45,20 +47,24 @@
       let stream;
       try {
         if (!navigator.mediaDevices?.getUserMedia) throw new Error('getUserMedia unavailable');
+        const wantsVideo = kind !== 'microphone';
+        const wantsAudio = kind !== 'camera';
         stream = await navigator.mediaDevices.getUserMedia({
-          video: kind === 'camera',
-          audio: kind === 'microphone'
+          video: wantsVideo,
+          audio: wantsAudio
         });
         streams.add(stream);
-        const tracks = kind === 'camera' ? stream.getVideoTracks() : stream.getAudioTracks();
-        const live = tracks.length === 1 && tracks[0].readyState === 'live';
-        result.textContent = `${kind}: track live=${live}; total tracks=${stream.getTracks().length}; stopping…`;
+        const videoTracks = stream.getVideoTracks();
+        const audioTracks = stream.getAudioTracks();
+        const videoLive = videoTracks.length === 1 && videoTracks[0].readyState === 'live';
+        const audioLive = audioTracks.length === 1 && audioTracks[0].readyState === 'live';
+        result.textContent = `${kind}: video live=${videoLive}; audio live=${audioLive}; stopping…`;
         await new Promise(resolve => setTimeout(resolve, 2000));
         stream.getTracks().forEach(track => track.stop());
         streams.delete(stream);
-        result.textContent = `${kind}: track live=${live}; all tracks stopped`;
+        result.textContent = `${kind}: video live=${videoLive}; audio live=${audioLive}; all tracks stopped`;
       } catch (error) {
-        result.textContent = `${kind}: track live=false; ${error.name}: ${error.message}`;
+        result.textContent = `${kind}: no track; ${error.name}: ${error.message}`;
       } finally {
         stream?.getTracks().forEach(track => track.stop());
         if (stream) streams.delete(stream);
@@ -80,6 +86,7 @@
 
     document.getElementById('camera').addEventListener('click', () => checkMedia('camera'));
     document.getElementById('microphone').addEventListener('click', () => checkMedia('microphone'));
+    document.getElementById('combined').addEventListener('click', () => checkMedia('combined'));
     document.getElementById('clipboard').addEventListener('click', checkClipboard);
     addEventListener('pagehide', () => {
       for (const stream of streams) stream.getTracks().forEach(track => track.stop());
